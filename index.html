@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Snake Deluxe</title>
+
+<style>
+
+body{
+    margin:0;
+    overflow:hidden;
+
+    background:#578a34;
+
+    display:flex;
+    justify-content:center;
+    align-items:center;
+
+    height:100vh;
+
+    font-family:Arial;
+}
+
+canvas{
+    border-radius:24px;
+
+    box-shadow:
+    0 15px 40px rgba(0,0,0,0.25);
+}
+
+#topbar{
+
+    position:absolute;
+
+    top:20px;
+    left:50%;
+
+    transform:translateX(-50%);
+
+    width:700px;
+
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+
+    color:white;
+
+    font-size:24px;
+    font-weight:bold;
+
+}
+
+.badge{
+
+    background:rgba(255,255,255,0.18);
+
+    padding:10px 18px;
+
+    border-radius:14px;
+
+    backdrop-filter:blur(5px);
+
+}
+
+</style>
+</head>
+<body>
+
+<div id="topbar">
+
+    <div class="badge" id="score">
+        🍎 0
+    </div>
+
+    <div class="badge" id="best">
+        🏆 0
+    </div>
+
+    <div class="badge" id="power">
+        ⚡ Normal
+    </div>
+
+</div>
+
+<canvas id="game" width="700" height="700"></canvas>
+
+<script>
+
+const canvas =
+document.getElementById("game");
+
+const ctx =
+canvas.getContext("2d");
+
+const scoreUI =
+document.getElementById("score");
+
+const bestUI =
+document.getElementById("best");
+
+const powerUI =
+document.getElementById("power");
+
+const grid = 35;
+
+const tileCount =
+canvas.width / grid;
+
+let score = 0;
+
+let best =
+localStorage.getItem("snakeBest") || 0;
+
+bestUI.innerHTML =
+"🏆 " + best;
+
+let snake = [
+
+    {x:5,y:5},
+
+    {x:4,y:5},
+
+    {x:3,y:5}
+
+];
+
+let dx = 1;
+let dy = 0;
+
+let nextDX = 1;
+let nextDY = 0;
+
+let food =
+spawnFood();
+
+let particles = [];
+
+let gameOver = false;
+
+let moveDelay = 120;
+
+let lastMove = 0;
+
+let cameraShake = 0;
+
+let powerMode = "normal";
+
+let powerTimer = 0;
+
+document.addEventListener(
+    "keydown",
+    controls
+);
+
+function controls(e){
+
+    if(e.key==="ArrowUp" && dy!==1){
+
+        nextDX = 0;
+        nextDY = -1;
+
+    }
+
+    if(e.key==="ArrowDown" && dy!==-1){
+
+        nextDX = 0;
+        nextDY = 1;
+
+    }
+
+    if(e.key==="ArrowLeft" && dx!==1){
+
+        nextDX = -1;
+        nextDY = 0;
+
+    }
+
+    if(e.key==="ArrowRight" && dx!==-1){
+
+        nextDX = 1;
+        nextDY = 0;
+
+    }
+
+}
+
+function spawnFood(){
+
+    let types = [
+        "normal",
+        "speed",
+        "slow",
+        "bonus"
+    ];
+
+    let type =
+    types[
+        Math.floor(
+            Math.random()*types.length
+        )
+    ];
+
+    return{
+
+        x:Math.floor(
+            Math.random()*tileCount
+        ),
+
+        y:Math.floor(
+            Math.random()*tileCount
+        ),
+
+        type:type
+
+    };
+
+}
+
+function update(){
+
+    dx = nextDX;
+    dy = nextDY;
+
+    let head = {
+
+        x:snake[0].x + dx,
+        y:snake[0].y + dy
+
+    };
+
+    // teleport
+
+    if(head.x < 0)
+    head.x = tileCount-1;
+
+    if(head.x >= tileCount)
+    head.x = 0;
+
+    if(head.y < 0)
+    head.y = tileCount-1;
+
+    if(head.y >= tileCount)
+    head.y = 0;
+
+    // collision
+
+    for(let part of snake){
+
+        if(head.x===part.x &&
+           head.y===part.y){
+
+            triggerShake(15);
+
+            gameOver = true;
+
+        }
+
+    }
+
+    snake.unshift(head);
+
+    // makan
+
+    if(head.x===food.x &&
+       head.y===food.y){
+
+        eatFood();
+
+    }else{
+
+        snake.pop();
+
+    }
+
+    updateParticles();
+
+    updatePower();
+
+}
+
+function eatFood(){
+
+    triggerShake(5);
+
+    spawnParticles(
+        food.x*grid + grid/2,
+        food.y*grid + grid/2
+    );
+
+    if(food.type==="normal"){
+
+        score += 1;
+
+        powerMode = "Normal";
+
+    }
+
+    if(food.type==="bonus"){
+
+        score += 3;
+
+        powerMode = "Bonus";
+
+    }
+
+    if(food.type==="speed"){
+
+        powerMode = "Speed";
+
+        moveDelay = 70;
+
+        powerTimer = 180;
+
+    }
+
+    if(food.type==="slow"){
+
+        powerMode = "Slow";
+
+        moveDelay = 170;
+
+        powerTimer = 180;
+
+    }
+
+    scoreUI.innerHTML =
+    "🍎 " + score;
+
+    if(score > best){
+
+        best = score;
+
+        localStorage.setItem(
+            "snakeBest",
+            best
+        );
+
+        bestUI.innerHTML =
+        "🏆 " + best;
+
+    }
+
+    food = spawnFood();
+
+}
+
+function updatePower(){
+
+    if(powerTimer > 0){
+
+        powerTimer--;
+
+    }else{
+
+        moveDelay = 120;
+
+        powerMode = "Normal";
+
+    }
+
+    powerUI.innerHTML =
+    "⚡ " + powerMode;
+
+}
+
+function spawnParticles(x,y){
+
+    for(let i=0;i<15;i++){
+
+        particles.push({
+
+            x:x,
+            y:y,
+
+            vx:(Math.random()-0.5)*6,
+            vy:(Math.random()-0.5)*6,
+
+            alpha:1,
+
+            size:
+            Math.random()*6+2
+
+        });
+
+    }
+
+}
+
+function updateParticles(){
+
+    for(let p of particles){
+
+        p.x += p.vx;
+        p.y += p.vy;
+
+        p.alpha -= 0.03;
+
+    }
+
+    particles =
+    particles.filter(
+        p=>p.alpha>0
+    );
+
+}
+
+function drawParticles(){
+
+    for(let p of particles){
+
+        ctx.globalAlpha =
+        p.alpha;
+
+        ctx.fillStyle =
+        "white";
+
+        ctx.beginPath();
+
+        ctx.arc(
+            p.x,
+            p.y,
+            p.size,
+            0,
+            Math.PI*2
+        );
+
+        ctx.fill();
+
+    }
+
+    ctx.globalAlpha = 1;
+
+}
+
+function triggerShake(power){
+
+    cameraShake = power;
+
+}
+
+function drawBoard(){
+
+    for(let y=0;y<tileCount;y++){
+
+        for(let x=0;x<tileCount;x++){
+
+            if((x+y)%2===0){
+
+                ctx.fillStyle =
+                "#aad751";
+
+            }else{
+
+                ctx.fillStyle =
+                "#a2d149";
+
+            }
+
+            ctx.fillRect(
+
+                x*grid,
+                y*grid,
+
+                grid,
+                grid
+
+            );
+
+        }
+
+    }
+
+}
+
+function drawSnake(){
+
+    for(let i=snake.length-1;i>=0;i--){
+
+        let part = snake[i];
+
+        let px = part.x * grid;
+        let py = part.y * grid;
+
+        // smooth stretch
+
+        let w =
+        dx!==0 ? 31 : 27;
+
+        let h =
+        dy!==0 ? 31 : 27;
+
+        if(i===0){
+
+            ctx.fillStyle =
+            "#4a90e2";
+
+        }else{
+
+            ctx.fillStyle =
+            "#5aa3ff";
+
+        }
+
+        ctx.beginPath();
+
+        ctx.roundRect(
+
+            px+4,
+            py+4,
+
+            w,
+            h,
+
+            13
+
+        );
+
+        ctx.fill();
+
+        // mata kepala
+
+        if(i===0){
+
+            drawEyes(px,py);
+
+        }
+
+    }
+
+}
+
+function drawEyes(px,py){
+
+    let eyeX1 = px+12;
+    let eyeX2 = px+24;
+
+    let eyeY = py+12;
+
+    if(dx===1){
+
+        eyeX1 += 4;
+        eyeX2 += 4;
+
+    }
+
+    if(dx===-1){
+
+        eyeX1 -= 4;
+        eyeX2 -= 4;
+
+    }
+
+    if(dy===1){
+
+        eyeY += 4;
+
+    }
+
+    if(dy===-1){
+
+        eyeY -= 4;
+
+    }
+
+    // putih mata
+
+    ctx.fillStyle = "white";
+
+    ctx.beginPath();
+
+    ctx.arc(
+        eyeX1,
+        eyeY,
+        5,
+        0,
+        Math.PI*2
+    );
+
+    ctx.fill();
+
+    ctx.beginPath();
+
+    ctx.arc(
+        eyeX2,
+        eyeY,
+        5,
+        0,
+        Math.PI*2
+    );
+
+    ctx.fill();
+
+    // pupil
+
+    ctx.fillStyle = "#222";
+
+    ctx.beginPath();
+
+    ctx.arc(
+        eyeX1,
+        eyeY,
+        2,
+        0,
+        Math.PI*2
+    );
+
+    ctx.fill();
+
+    ctx.beginPath();
+
+    ctx.arc(
+        eyeX2,
+        eyeY,
+        2,
+        0,
+        Math.PI*2
+    );
+
+    ctx.fill();
+
+}
+
+function drawFood(){
+
+    const px =
+    food.x * grid + grid/2;
+
+    const py =
+    food.y * grid + grid/2;
+
+    let color = "#e53935";
+
+    if(food.type==="bonus")
+    color = "#ffcc00";
+
+    if(food.type==="speed")
+    color = "#00e5ff";
+
+    if(food.type==="slow")
+    color = "#ab47bc";
+
+    // shadow
+
+    ctx.fillStyle =
+    "rgba(0,0,0,0.15)";
+
+    ctx.beginPath();
+
+    ctx.arc(
+        px,
+        py+5,
+        13,
+        0,
+        Math.PI*2
+    );
+
+    ctx.fill();
+
+    // buah
+
+    ctx.fillStyle = color;
+
+    ctx.beginPath();
+
+    ctx.arc(
+        px,
+        py,
+        13,
+        0,
+        Math.PI*2
+    );
+
+    ctx.fill();
+
+    // highlight
+
+    ctx.fillStyle =
+    "rgba(255,255,255,0.35)";
+
+    ctx.beginPath();
+
+    ctx.arc(
+        px-5,
+        py-5,
+        4,
+        0,
+        Math.PI*2
+    );
+
+    ctx.fill();
+
+    // batang
+
+    ctx.strokeStyle =
+    "#6d4c41";
+
+    ctx.lineWidth = 3;
+
+    ctx.beginPath();
+
+    ctx.moveTo(px,py-11);
+    ctx.lineTo(px+2,py-18);
+
+    ctx.stroke();
+
+    // daun
+
+    ctx.fillStyle =
+    "#4caf50";
+
+    ctx.beginPath();
+
+    ctx.ellipse(
+
+        px+7,
+        py-15,
+
+        6,
+        3,
+
+        0.5,
+
+        0,
+        Math.PI*2
+
+    );
+
+    ctx.fill();
+
+}
+
+function drawGameOver(){
+
+    ctx.fillStyle =
+    "rgba(0,0,0,0.45)";
+
+    ctx.fillRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+    ctx.fillStyle =
+    "white";
+
+    ctx.textAlign =
+    "center";
+
+    ctx.font =
+    "bold 60px Arial";
+
+    ctx.fillText(
+        "GAME OVER",
+        350,
+        320
+    );
+
+    ctx.font =
+    "28px Arial";
+
+    ctx.fillText(
+        "Score : " + score,
+        350,
+        390
+    );
+
+    ctx.font =
+    "20px Arial";
+
+    ctx.fillText(
+        "Refresh browser untuk restart",
+        350,
+        450
+    );
+
+}
+
+function render(timestamp){
+
+    requestAnimationFrame(render);
+
+    ctx.save();
+
+    // camera shake
+
+    if(cameraShake > 0){
+
+        ctx.translate(
+
+            (Math.random()-0.5)
+            * cameraShake,
+
+            (Math.random()-0.5)
+            * cameraShake
+
+        );
+
+        cameraShake *= 0.9;
+
+    }
+
+    drawBoard();
+
+    if(gameOver){
+
+        drawGameOver();
+
+        return;
+
+    }
+
+    if(timestamp-lastMove
+       > moveDelay){
+
+        update();
+
+        lastMove = timestamp;
+
+    }
+
+    drawFood();
+
+    drawSnake();
+
+    drawParticles();
+
+    ctx.restore();
+
+}
+
+requestAnimationFrame(render);
+
+</script>
+</body>
+</html>
